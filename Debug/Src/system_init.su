@@ -1,0 +1,3 @@
+../Src/system_init.c:34:6:configure_clock	4	static
+../Src/system_init.c:81:6:configure_MCO1	4	static
+../Src/system_init.c:86:6:SystemInit	8	static

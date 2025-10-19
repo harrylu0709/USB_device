@@ -1,0 +1,2 @@
+../Src/GPIO_driver.c:3:6:GPIO_PeriClockControl	16	static
+../Src/GPIO_driver.c:79:6:GPIO_Init	24	static

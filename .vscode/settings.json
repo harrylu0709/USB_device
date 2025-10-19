@@ -1,0 +1,7 @@
+{
+    "files.associations": {
+        "*.c": "c",
+        "logger.h": "c",
+        "system_stm32f4xx.h": "c"
+    }
+}

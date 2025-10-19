@@ -1,0 +1,7 @@
+"./Src/GPIO_driver.o"
+"./Src/main.o"
+"./Src/system_init.o"
+"./Src/usbd_driver.o"
+"./Src/usbd_framework.o"
+"./Src/Helpers/logger.o"
+"./Startup/startup_stm32f407vgtx.o"
