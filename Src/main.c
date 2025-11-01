@@ -18,11 +18,50 @@
 
 #include <stdint.h>
 #include "usbd_framework.h"
+#include "usb_device.h"
 #include "Helpers/logger.h"
+
+UsbDevice usb_device;
+uint32_t rx_buffer[8];
+int dwt_cyc_unit = 0;
+#define DWT_CTRL    					(*(volatile uint32_t*)0xE0001000)
+#define DWT_CYCCNT  					(*(volatile uint32_t*)0xE0001004)
+#define DEMCR       					(*(volatile uint32_t*)0xE000EDFC)
+void dwt_init(void) 
+{
+    DEMCR |= (1 << 24);     // Enable trace and debug
+    DWT_CTRL |= 1;          // Enable the cycle counter
+    DWT_CYCCNT = 0;         // Reset the counter
+	dwt_cyc_unit = 72;
+}
+
+void dwt_delay_us(uint32_t us) 
+{
+	
+    uint32_t cycles = us * dwt_cyc_unit;  // 16 MHz = 16 cycles per microsecond
+    uint32_t start = DWT_CYCCNT;
+    while ((DWT_CYCCNT - start) < cycles);
+}
+void dwt_delay_ms(uint32_t ms) 
+{
+    while (ms--) 
+	{
+        dwt_delay_us(1000);
+    }
+}
+
+
 int main(void)
 {
-	log_info("test");
-	usbd_initialize();
+	//dwt_init();
+	log_info("Program entry point");
+
+	usb_device.ptr_out_buffer = rx_buffer;
+
+	usbd_initialize(&usb_device);
     /* Loop forever */
-	for(;;);
+	for(;;)
+	{
+		usbd_poll();
+	}
 }
