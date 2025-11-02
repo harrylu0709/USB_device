@@ -390,37 +390,37 @@ static void enum_done_handler()
 {
     log_info("USB device speed enumeration done.");
 
-    // configure_endpoint0(8); /* 8 bytes is the maximum packet size*/
+    configure_endpoint0(8); /* 8 bytes is the maximum packet size*/
 }
 
-// static void iepint_handler()
-// {
-//     // Finds the endpoint caused the interrupt
-//     uint8_t endpoint_number = ffs(USB_OTG_FS_DEVICE->DAINT) - 1;
+static void iepint_handler()
+{
+    // Finds the endpoint caused the interrupt
+    uint8_t endpoint_number = ffs(USB_OTG_FS_DEVICE->DAINT) - 1;
 
-//     if(IN_ENDPOINT(endpoint_number)->DIEPINT & USB_OTG_DIEPINT_XFRC)
-//     {
-//         usb_events.on_in_transfer_completed(endpoint_number);
+    if(IN_ENDPOINT(endpoint_number)->DIEPINT & USB_OTG_DIEPINT_XFRC)
+    {
+        usb_events.on_in_transfer_completed(endpoint_number);
 
-//         //Clear interrupt
-//         SET_BIT(IN_ENDPOINT(endpoint_number)->DIEPINT, USB_OTG_DIEPINT_XFRC);
-//     }
-// }
+        //Clear interrupt
+        SET_BIT(IN_ENDPOINT(endpoint_number)->DIEPINT, USB_OTG_DIEPINT_XFRC);
+    }
+}
 
-// static void oepint_handler()
-// {
-//     // Finds the endpoint caused the interrupt
-//     uint8_t endpoint_number = ffs(USB_OTG_FS_DEVICE->DAINT >> 16) - 1;
+static void oepint_handler()
+{
+    // Finds the endpoint caused the interrupt
+    uint8_t endpoint_number = ffs(USB_OTG_FS_DEVICE->DAINT >> 16) - 1;
 
-//     if(OUT_ENDPOINT(endpoint_number)->DOEPINT & USB_OTG_DOEPINT_XFRC)
-//     {
+    if(OUT_ENDPOINT(endpoint_number)->DOEPINT & USB_OTG_DOEPINT_XFRC)
+    {
 
-//         usb_events.on_out_transfer_completed(endpoint_number);
+        usb_events.on_out_transfer_completed(endpoint_number);
 
-//         //Clear interrupt
-//         SET_BIT(OUT_ENDPOINT(endpoint_number)->DOEPINT, USB_OTG_DOEPINT_XFRC);
-//     }
-// }
+        //Clear interrupt
+        SET_BIT(OUT_ENDPOINT(endpoint_number)->DOEPINT, USB_OTG_DOEPINT_XFRC);
+    }
+}
 
 static void rxflvl_handler()
 {
@@ -491,25 +491,25 @@ static void gintsts_handler()
         //Clear the interrupt
         SET_BIT(USB_OTG_FS_GLOBAL->GINTSTS, USB_OTG_GINTSTS_RXFLVL);
     }
-    // else if(gintsts & USB_OTG_GINTSTS_IEPINT)
-    // {
-    //     iepint_handler();
-    //     //Clear the interrupt
-    //     SET_BIT(USB_OTG_FS_GLOBAL->GINTSTS, USB_OTG_GINTSTS_IEPINT);
-    // }
-    // else if(gintsts & USB_OTG_GINTSTS_OEPINT)
-    // {
-    //     oepint_handler();
-    //     //Clear the interrupt
-    //     SET_BIT(USB_OTG_FS_GLOBAL->GINTSTS, USB_OTG_GINTSTS_OEPINT);
-    // }
-    // else if(gintsts & USB_OTG_GINTSTS_SRQINT)
-    // {
-    //     //Clear the interrupt
-    //     SET_BIT(USB_OTG_FS_GLOBAL->GINTSTS, USB_OTG_GINTSTS_SRQINT);
-    // }
+    else if(gintsts & USB_OTG_GINTSTS_IEPINT)
+    {
+        iepint_handler();
+        //Clear the interrupt
+        SET_BIT(USB_OTG_FS_GLOBAL->GINTSTS, USB_OTG_GINTSTS_IEPINT);
+    }
+    else if(gintsts & USB_OTG_GINTSTS_OEPINT)
+    {
+        oepint_handler();
+        //Clear the interrupt
+        SET_BIT(USB_OTG_FS_GLOBAL->GINTSTS, USB_OTG_GINTSTS_OEPINT);
+    }
+    else if(gintsts & USB_OTG_GINTSTS_SRQINT)
+    {
+        //Clear the interrupt
+        SET_BIT(USB_OTG_FS_GLOBAL->GINTSTS, USB_OTG_GINTSTS_SRQINT);
+    }
     
-    // usb_events.on_usb_polled();
+    usb_events.on_usb_polled();
 }
 
 const UsbDriver usb_driver = 

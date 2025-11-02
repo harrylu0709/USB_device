@@ -21,6 +21,20 @@ const UsbDeviceDescriptor device_descriptor = {
     .bNumConfigurations = 1,
 };
 
+typedef struct 
+{
+    UsbConfigurationDescriptor usb_configuration_descriptor;
+    //TODO
+}UsbConfigurationDescriptorCombination;
+
+const UsbConfigurationDescriptorCombination configuration_descriptor_combination =
+{
+    .usb_configuration_descriptor = 
+    {
+        //TODO
+    }
+};
+
 // const uint8_t hid_report_descriptor[] = {
 // 	HID_USAGE_PAGE(HID_PAGE_DESKTOP),
 // 	HID_USAGE(HID_DESKTOP_MOUSE),
