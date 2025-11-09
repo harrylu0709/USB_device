@@ -25,6 +25,17 @@ void usbd_poll()
 void usbd_configure()
 {
     //TODO Configure the device (e.g. the endpoints active in this configuration)
+    usb_driver.configure_in_endpoint(
+        (configuration_descriptor_combination.usb_mouse_endpoint_descriptor.bEndpointAddress & 0x0F),
+        (configuration_descriptor_combination.usb_mouse_endpoint_descriptor.bmAttributes & 0x03),
+        configuration_descriptor_combination.usb_mouse_endpoint_descriptor.wMaxPacketSize
+    );
+
+    usb_driver.write_packet(
+        (configuration_descriptor_combination.usb_mouse_endpoint_descriptor.bEndpointAddress & 0x0F),
+        NULL,
+        0
+    );
 }
 
 static void usb_reset_received_handler()
@@ -55,15 +66,15 @@ static void process_standard_device_request()
                     log_info("Get Device Descriptor.");
                     usbd_handle->ptr_in_buffer = &device_descriptor;
                     usbd_handle->in_data_size = descriptor_length;
-                    log_info("Switching control stage to IN-DATA.");
+                    log_info("Switching control transfer stage to IN-DATA.");
                     usbd_handle->control_transfer_stage = USB_CONTROL_STAGE_DATA_IN;
                     break;
 
                 case USB_DESCRIPTOR_TYPE_CONFIGURATION:
                     log_info("Get Configuration Descriptor.");
                     usbd_handle->ptr_in_buffer = &configuration_descriptor_combination;
-                    usbd_handle->in_data_size = descriptor_length;
-                    log_info("Switching control stage to IN-DATA.");
+                    usbd_handle->in_data_size = descriptor_length;  //??
+                    log_info("Switching control transfer stage to IN-DATA.");
                     usbd_handle->control_transfer_stage = USB_CONTROL_STAGE_DATA_IN;
                     break;
             }
@@ -73,16 +84,45 @@ static void process_standard_device_request()
             const uint16_t device_address = request->wValue;
             usb_driver.set_device_address(device_address);
             usbd_handle->device_state = USB_DEVICE_STATE_ADDRESSED;
-            log_info("Switching control stage to IN-STATUS."); //set address request is an OUT request.
+            log_info("Switching control transfer stage to IN-STATUS."); //set address request is an OUT request.
             usbd_handle->control_transfer_stage = USB_CONTROL_STAGE_STATUS_IN;
             break;
         case USB_STANDARD_SET_CONFIG:
             log_info("Standard Set Configuration request received.");
             usbd_handle->configuration_value = request->wValue;
-            //usbd_configure();
+            usbd_configure();
             usbd_handle->device_state = USB_DEVICE_STATE_CONFIGURED;
-            log_info("Switching control stage to IN-STATUS."); //set address request is an OUT request.
+            log_info("Switching control transfer stage to IN-STATUS."); 
             usbd_handle->control_transfer_stage = USB_CONTROL_STAGE_STATUS_IN;
+            break;
+    }
+}
+
+static void process_class_interface_request()
+{
+    UsbRequest const *request = usbd_handle->ptr_out_buffer;
+
+    switch(request->bRequest)
+    {
+        case USB_HID_SETIDLE: /* Device should only respond interrupt events */
+            log_info("Switching control transfer stage to IN-STATUS."); 
+            usbd_handle->control_transfer_stage = USB_CONTROL_STAGE_STATUS_IN;
+            break;
+    }
+}
+
+static void process_standard_interface_request()
+{
+    UsbRequest const *request = usbd_handle->ptr_out_buffer;
+
+    switch(request->wValue >> 8)
+    {
+        case USB_DESCRIPTOR_TYPE_HID_REPORT:
+            usbd_handle->ptr_in_buffer = &hid_report_descriptor;
+            usbd_handle->in_data_size = sizeof(hid_report_descriptor);
+
+            log_info("Switching control transfer stage to IN-DATA."); 
+            usbd_handle->control_transfer_stage = USB_CONTROL_STAGE_DATA_IN;
             break;
     }
 }
@@ -96,6 +136,12 @@ static void process_request()
         case USB_BM_REQUEST_TYPE_TYPE_STANDARD | USB_BM_REQUEST_TYPE_RECIPIENT_DEVICE:
             process_standard_device_request();
             break;
+        case USB_BM_REQUEST_TYPE_TYPE_CLASS | USB_BM_REQUEST_TYPE_RECIPIENT_INTERFACE:
+            process_class_interface_request();
+            break;
+        case USB_BM_REQUEST_TYPE_TYPE_STANDARD | USB_BM_REQUEST_TYPE_RECIPIENT_INTERFACE:
+            process_standard_interface_request();
+            break;
     }
 }
 
@@ -103,11 +149,11 @@ static void process_control_transfer_stage()
 {
     switch(usbd_handle->control_transfer_stage)
     {
-        case USB_CONTROL_STAGE_SETUP: /* Already done in usb_events.on_setup_data_received */
+        case USB_CONTROL_STAGE_SETUP: /* Already done in usb_events.on_setup_data_received (setup_data_received_handler) */
             break;
         case USB_CONTROL_STAGE_DATA_IN:
             log_info("Processing IN-DATA stage.");
-            uint8_t data_size = MIN(usbd_handle->in_data_size, device_descriptor.bMaxPacketSize0); //8
+            uint8_t data_size = MIN(usbd_handle->in_data_size, device_descriptor.bMaxPacketSize0);
             usb_driver.write_packet(0, usbd_handle->ptr_in_buffer, data_size);
             usbd_handle->in_data_size -= data_size;
             usbd_handle->ptr_in_buffer += data_size;
@@ -122,13 +168,13 @@ static void process_control_transfer_stage()
                 if(data_size == device_descriptor.bMaxPacketSize0)
                 {
                     // Send another zero length of data packet.
-                    log_info("Switching control stage to IN-DATA ZERO");
+                    log_info("Switching control transfer stage to IN-DATA ZERO");
                     usbd_handle->control_transfer_stage = USB_CONTROL_STAGE_DATA_IN_ZERO;
                 }
                 else
                 {
                     //Host will send us a zero length packet to tell us, everything has been received successfully.
-                    log_info("Switching control stage to OUT-STATUS");
+                    log_info("Switching control transfer stage to OUT-STATUS");
                     usbd_handle->control_transfer_stage = USB_CONTROL_STAGE_STATUS_OUT;
                 }
             }
@@ -136,13 +182,15 @@ static void process_control_transfer_stage()
         case USB_CONTROL_STAGE_DATA_IN_IDLE: // Switch back to IN DATA stage function, we can use on_in_transfer_completed function pointer.
             break;
         case USB_CONTROL_STAGE_STATUS_OUT: 
-            log_info("Switching control stage to SETUP.");
+            log_info("Switching control transfer stage to SETUP.");
             usbd_handle->control_transfer_stage = USB_CONTROL_STAGE_SETUP;
             break;
         case USB_CONTROL_STAGE_STATUS_IN: //In STATUS-IN stage, we simply should send a zero length data packet to the host.
             usb_driver.write_packet(0, NULL, 0);
-            log_info("Switching control stage to SETUP.");
+            log_info("Switching control transfer stage to SETUP.");
             usbd_handle->control_transfer_stage = USB_CONTROL_STAGE_SETUP;
+            break;
+        default:
             break;
     }
 }
@@ -152,18 +200,39 @@ static void usb_polled_handler()
     process_control_transfer_stage();
 }
 
+static void write_mouse_report()
+{
+    log_debug("Sending USB HID mouse report");
+
+    HidReport hid_report = {
+        .x = 5
+    };
+
+    usb_driver.write_packet(
+        (configuration_descriptor_combination.usb_mouse_endpoint_descriptor.bEndpointAddress & 0x0F),
+        &hid_report,
+        sizeof(hid_report)
+    );
+}
+
 static void in_transfer_completed_hander(uint8_t endpoint_number)
 {
     if(usbd_handle->in_data_size)
     {
-        log_info("Switching control stage to IN-DATA");
+        // Keep sending data to the host
+        log_info("Switching control transfer stage to IN-DATA");
         usbd_handle->control_transfer_stage = USB_CONTROL_STAGE_DATA_IN;
     }
     else if(usbd_handle->control_transfer_stage == USB_CONTROL_STAGE_DATA_IN_ZERO)
     {
+        // Transfer is completed by sending a zero length data packet to the host 
         usb_driver.write_packet(0, NULL, 0);
-        log_info("Switching control stage to OUT-STATUS");
+        log_info("Switching control transfer stage to OUT-STATUS");
         usbd_handle->control_transfer_stage == USB_CONTROL_STAGE_STATUS_OUT;
+    }
+    if(endpoint_number == (configuration_descriptor_combination.usb_mouse_endpoint_descriptor.bEndpointAddress & 0x0F))
+    {
+        write_mouse_report();
     }
 }
 

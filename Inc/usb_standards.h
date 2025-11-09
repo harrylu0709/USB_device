@@ -51,20 +51,7 @@ typedef struct
     uint16_t wLength;
 }UsbRequest;
 
-#define USB_BM_REQUEST_TYPE_DIRECTION_MASK          (1 << 7)
-#define USB_BM_REQUEST_TYPE_DIRECTION_TODEVICE      (0 << 7)
-#define USB_BM_REQUEST_TYPE_DIRECTION_TOHOST        (1 << 7)
 
-#define USB_BM_REQUEST_TYPE_TYPE_MASK               (3 << 5)
-#define USB_BM_REQUEST_TYPE_TYPE_STANDARD           (0 << 5)
-#define USB_BM_REQUEST_TYPE_TYPE_CLASS              (1 << 5)
-#define USB_BM_REQUEST_TYPE_TYPE_VENDOR             (2 << 5)
-
-#define USB_BM_REQUEST_TYPE_RECIPIENT_MASK          (3 << 0)
-#define USB_BM_REQUEST_TYPE_RECIPIENT_DEVICE        (0 << 0)
-#define USB_BM_REQUEST_TYPE_RECIPIENT_INTERFACE     (1 << 0)
-#define USB_BM_REQUEST_TYPE_RECIPIENT_ENDPOINT      (2 << 0)
-#define USB_BM_REQUEST_TYPE_RECIPIENT_OTHER         (3 << 0)
 
 
 /** \defgroup UsbDeviceBitMappedRequestTypeFields
@@ -176,7 +163,7 @@ typedef struct {
 	uint8_t  bNumInterfaces; /**<\brief Total number of interfaces in the configuration.*/
 	uint8_t  bConfigurationValue; /**<\brief Configuration index of the current configuration descriptor.*/
 	uint8_t  iConfiguration; /**<\brief Index of a string descriptor describing this configuration.*/
-	uint8_t  bmAttributes; /**<\brief Configuration attributes: Self Powered and Remote Wake up.*/
+	uint8_t  bmAttributes; /**<\brief Configuration attributes: Self Powered and Remote Wake up. bit7 = 1: Bus powered, bit6=1: self-powered, bit5=1: remote-wakeup*/
 	uint8_t  bMaxPower; /**<\brief Maximum power consumption of the device.*/
 } __attribute__((__packed__)) UsbConfigurationDescriptor;
 

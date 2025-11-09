@@ -47,7 +47,7 @@ typedef struct
     void (*flush_txfifo)(uint8_t endpoint_number);
     void (*configure_in_endpoint)(uint8_t endpoint_number, enum UsbEndpointType endpoint_type, uint16_t endpoint_size);
     void (*read_packet)(void *buffer, uint16_t size);
-    void (*write_packet)(uint8_t endpoint_number , void *buffer, uint16_t size);
+    void (*write_packet)(uint8_t endpoint_number , const void *buffer, uint16_t size);
     void (*poll)();
 } UsbDriver;
 extern const UsbDriver usb_driver;
