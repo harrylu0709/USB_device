@@ -3,7 +3,7 @@
 
 #include "usb_standards.h"
 #include <stdint.h>
-
+#define USB_INT     1
 typedef struct
 {
     UsbDeviceState device_state;

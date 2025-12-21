@@ -46,12 +46,42 @@ typedef struct
     void (*flush_rxfifo)();
     void (*flush_txfifo)(uint8_t endpoint_number);
     void (*configure_in_endpoint)(uint8_t endpoint_number, enum UsbEndpointType endpoint_type, uint16_t endpoint_size);
+    void (*configure_out_endpoint)(uint8_t endpoint_number, enum UsbEndpointType endpoint_type, uint16_t endpoint_size);
     void (*read_packet)(void *buffer, uint16_t size);
     void (*write_packet)(uint8_t endpoint_number , const void *buffer, uint16_t size);
     void (*poll)();
 } UsbDriver;
 extern const UsbDriver usb_driver;
 extern UsbEvents usb_events;
+
+/*
+ * ARM Cortex Mx Processor NVIC ISERx register Addresses
+ */
+
+#define NVIC_ISER0          ( (volatile uint32_t*)0xE000E100 )
+#define NVIC_ISER1          ( (volatile uint32_t*)0xE000E104 )
+#define NVIC_ISER2          ( (volatile uint32_t*)0xE000E108 )
+#define NVIC_ISER3          ( (volatile uint32_t*)0xE000E10c )
+
+
+/*
+ * ARM Cortex Mx Processor NVIC ICERx register Addresses
+ */
+#define NVIC_ICER0 			((volatile uint32_t*)0XE000E180)
+#define NVIC_ICER1			((volatile uint32_t*)0XE000E184)
+#define NVIC_ICER2  		((volatile uint32_t*)0XE000E188)
+#define NVIC_ICER3			((volatile uint32_t*)0XE000E18C)
+
+
+/*
+ * ARM Cortex Mx Processor Priority Register Address Calculation
+ */
+#define NVIC_PR_BASE_ADDR 	((volatile uint32_t*)0xE000E400)
+
+/*
+ * ARM Cortex Mx Processor number of priority bits implemented in Priority Register
+ */
+#define NO_PR_BITS_IMPLEMENTED  4
 // static void initialize_gpio_pins();
 // static void initialize_core();
 // static void connect();

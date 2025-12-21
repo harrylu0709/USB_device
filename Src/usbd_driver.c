@@ -1,13 +1,64 @@
 #include "usbd_driver.h"
-#include "Helpers/logger.h"
-#include "GPIO_driver.h"
 #include <string.h>
-
-GPIO_Handle_t USB_FS;
+#include "usb_device.h"
+#include "Helpers/logger.h"
+extern UsbDevice usb_device;
 extern void dwt_delay_ms(uint32_t ms);
-static void initialize_gpio_pins()
+
+void GPIO_IRQInterruptConfig(uint8_t IRQNumber, uint8_t EnorDi)
 {
 
+	if(EnorDi == 1)
+	{
+		if(IRQNumber <= 31)
+		{
+			//program ISER0 register
+			*NVIC_ISER0 |= ( 1 << IRQNumber );
+
+		}else if(IRQNumber > 31 && IRQNumber < 64 ) //32 to 63
+		{
+			//program ISER1 register
+			*NVIC_ISER1 |= ( 1 << (IRQNumber % 32) );
+		}
+		else if(IRQNumber >= 64 && IRQNumber < 96 )
+		{
+			//program ISER2 register //64 to 95
+			*NVIC_ISER2 |= ( 1 << (IRQNumber % 64) );
+		}
+	}else
+	{
+		if(IRQNumber <= 31)
+		{
+			//program ICER0 register
+			*NVIC_ICER0 |= ( 1 << IRQNumber );
+		}else if(IRQNumber > 31 && IRQNumber < 64 )
+		{
+			//program ICER1 register
+			*NVIC_ICER1 |= ( 1 << (IRQNumber % 32) );
+		}
+		else if(IRQNumber >= 64 && IRQNumber < 96 )
+		{
+			//program ICER2 register
+			*NVIC_ICER2 |= ( 1 << (IRQNumber % 64) );
+		}
+	}
+
+}
+
+void GPIO_IRQPriorityConfig(uint8_t IRQNumber,uint32_t IRQPriority)
+{
+	//1. first lets find out the ipr register
+	uint8_t iprx = IRQNumber / 4;
+	uint8_t iprx_section  = IRQNumber %4 ;
+
+	uint8_t shift_amount = ( 8 * iprx_section) + ( 8 - NO_PR_BITS_IMPLEMENTED) ;
+
+	*(  NVIC_PR_BASE_ADDR + iprx ) |=  ( IRQPriority << shift_amount );
+
+}
+
+static void initialize_gpio_pins()
+{
     //Enable clock for GPIOB
     //SET_BIT(RCC->AHB1ENR, RCC_AHB1ENR_GPIOBEN);
 	SET_BIT(RCC->AHB1ENR, RCC_AHB1ENR_GPIOAEN);
@@ -21,7 +72,8 @@ static void initialize_gpio_pins()
 		GPIO_MODER_MODER11 | GPIO_MODER_MODER12,
 		_VAL2FLD(GPIO_MODER_MODER11, 2) | _VAL2FLD(GPIO_MODER_MODER12, 2)
 	);
-
+    GPIO_IRQPriorityConfig(OTG_FS_IRQn, 0);
+    GPIO_IRQInterruptConfig(OTG_FS_IRQn, ENABLE);
 }
 
 static void initialize_core()
@@ -32,20 +84,17 @@ static void initialize_core()
 
     //Configure the USB core to run in device mode, and to use the embedded full-speed PHY
     /* For bit6 0: USB 2.0 high-speed ULPI PHY, 1:USB 1.1 full-speed serial transceiver */
-	/* 0x40002440 , HAL: 0x40001440*/
     MODIFY_REG(USB_OTG_FS->GUSBCFG, 
         (USB_OTG_GUSBCFG_FDMOD | USB_OTG_GUSBCFG_PHYSEL | USB_OTG_GUSBCFG_TRDT), 
         (USB_OTG_GUSBCFG_FDMOD | USB_OTG_GUSBCFG_PHYSEL | _VAL2FLD(USB_OTG_GUSBCFG_TRDT, 0x09))
     );
-    //USB_OTG_FS->GUSBCFG = 0x40001840;
-    //dwt_delay_ms(25);
+
 
     //Configure the device to run in full speed mode 0x200003, HAL = 0x200200
     MODIFY_REG(USB_OTG_FS_DEVICE->DCFG, 
         USB_OTG_DCFG_DSPD, 
         _VAL2FLD(USB_OTG_DCFG_DSPD, 0x03)
     );
-    //USB_OTG_FS_DEVICE->DCFG = 0x200033;
 
     //Enable VBUS sensing device, 0x90000, HAL = 0x10000
     CLEAR_BIT(USB_OTG_FS->GCCFG, USB_OTG_GCCFG_NOVBUSSENS);
@@ -53,9 +102,9 @@ static void initialize_core()
 
     //Unmask the main USB core interrupts 0x80043818
     SET_BIT(USB_OTG_FS->GINTMSK, 
-        (USB_OTG_GINTMSK_USBRST | USB_OTG_GINTMSK_ENUMDNEM | USB_OTG_GINTMSK_SOFM | 
+        (USB_OTG_GINTMSK_USBRST | USB_OTG_GINTMSK_ENUMDNEM | USB_OTG_GINTMSK_SOFM |
         USB_OTG_GINTMSK_USBSUSPM | USB_OTG_GINTMSK_WUIM | USB_OTG_GINTMSK_IEPINT | 
-        USB_OTG_GINTMSK_OEPINT | USB_OTG_GINTMSK_RXFLVLM));
+        USB_OTG_GINTMSK_OEPINT | USB_OTG_GINTMSK_RXFLVLM | USB_OTG_GINTSTS_USBSUSP));
 
     //Clear all pending core interrupts 0x4001020
     WRITE_REG(USB_OTG_FS->GINTSTS, 0xFFFFFFFF);
@@ -305,18 +354,30 @@ static void configure_in_endpoint(uint8_t endpoint_number, UsbEndpointType endpo
 {
     //Unmask all interrupts for the targeted IN endpoint
     SET_BIT(USB_OTG_FS_DEVICE->DAINTMSK, 1 << endpoint_number);
-
+    
     /* 
     Activates the endpoint, sets endpoint handshake to NACK(not ready to send data), sets DATA0 packet identifier
     Configure its type, its maximum packet size, and assigns it a TX FIFO
     */
    MODIFY_REG(IN_ENDPOINT(endpoint_number)->DIEPCTL,
         USB_OTG_DIEPCTL_MPSIZ | USB_OTG_DIEPCTL_EPTYP | USB_OTG_DIEPCTL_TXFNUM,
-        USB_OTG_DIEPCTL_USBAEP | _VAL2FLD(USB_OTG_DIEPCTL_MPSIZ, endpoint_size) | USB_OTG_DIEPCTL_SNAK |
+        USB_OTG_DIEPCTL_USBAEP | _VAL2FLD(USB_OTG_DIEPCTL_MPSIZ, endpoint_size) | USB_OTG_DIEPCTL_SNAK | 
         _VAL2FLD(USB_OTG_DIEPCTL_EPTYP, endpoint_type) | _VAL2FLD(USB_OTG_DIEPCTL_TXFNUM, endpoint_number) |USB_OTG_DIEPCTL_SD0PID_SEVNFRM
     );
 
    configure_txfifo_size(endpoint_number, endpoint_size);
+}
+
+static void configure_out_endpoint(uint8_t endpoint_number, UsbEndpointType endpoint_type, uint16_t endpoint_size)
+{
+    //Unmask all interrupts for the targeted OUT endpoint
+    SET_BIT(USB_OTG_FS_DEVICE->DAINTMSK, 1 << 16 << endpoint_number);
+
+   MODIFY_REG(OUT_ENDPOINT(endpoint_number)->DOEPCTL,
+        USB_OTG_DOEPCTL_MPSIZ | USB_OTG_DOEPCTL_EPTYP,
+        USB_OTG_DOEPCTL_USBAEP | _VAL2FLD(USB_OTG_DOEPCTL_MPSIZ, endpoint_size) | /* USB_OTG_DOEPCTL_SNAK | */
+        _VAL2FLD(USB_OTG_DOEPCTL_EPTYP, endpoint_type) | USB_OTG_DOEPCTL_SD0PID_SEVNFRM
+    );
 }
 
 static void deconfigure_endpoint(uint8_t endpoint_number)
@@ -366,7 +427,7 @@ static void deconfigure_endpoint(uint8_t endpoint_number)
 
 static void usbrst_handler()
 {
-    log_info("USB reset signal was detected.");
+    //log_info("USB reset signal was detected.");
     for(uint8_t i = 0; i < ENDPOINT_COUNT; i++)
     {
         deconfigure_endpoint(i);
@@ -377,7 +438,7 @@ static void usbrst_handler()
 
 static void enum_done_handler()
 {
-    log_info("USB device speed enumeration done.");
+    //log_info("USB device speed enumeration done.");
     configure_endpoint0(64); /* 64 bytes is the maximum packet size*/
 }
 
@@ -393,13 +454,17 @@ static void iepint_handler()
         //Clear interrupt
         SET_BIT(IN_ENDPOINT(endpoint_number)->DIEPINT, USB_OTG_DIEPINT_XFRC);
     }
+    if(IN_ENDPOINT(endpoint_number)->DIEPINT & USB_OTG_DIEPINT_TXFE)
+    {
+        ;
+    }
 }
 
 static void oepint_handler()
 {
     // Finds the endpoint caused the interrupt
     uint8_t endpoint_number = ffs(USB_OTG_FS_DEVICE->DAINT >> 16) - 1;
-
+    
     if(OUT_ENDPOINT(endpoint_number)->DOEPINT & USB_OTG_DOEPINT_XFRC)
     {
 
@@ -423,7 +488,6 @@ static void rxflvl_handler() //RX FIFO not empty
     uint8_t bcnt = _FLD2VAL(USB_OTG_GRXSTSP_BCNT, receive_status);
     // The endpoint that received the data  
     uint8_t pktsts = _FLD2VAL(USB_OTG_GRXSTSP_PKTSTS, receive_status);
-
     /*
     For SETUP stage has completed and OUT stage has completed
     When a tranfer is completed on an OUT or IN endpoint, the USB core disables the endpoint.
@@ -432,25 +496,25 @@ static void rxflvl_handler() //RX FIFO not empty
     */
     switch(pktsts)
     {
-        case PKTSTS_SETUP_PACKET: /* SETUP packet (includes data) */
+        case PKTSTS_SETUP_PACKET: /* SETUP packet (includes data) 6 */
             usb_events.on_setup_data_received(endpoint_number, bcnt);
             break;
-        case PKTSTS_OUT_PACKET: /* OUT packet (includes data) */
-            //TODO
+        case PKTSTS_OUT_PACKET: /* OUT packet (includes data) 2 */
+            usb_events.on_out_data_received(endpoint_number, bcnt);
             break;
-        case PKTSTS_SETUP_CMPLT: /* SETUP stage has completed */
+        case PKTSTS_SETUP_CMPLT: /* SETUP stage has completed 4 */
             //Re-enable the transmission on the endpoint
             SET_BIT(OUT_ENDPOINT(endpoint_number)->DOEPCTL, USB_OTG_DOEPCTL_CNAK | USB_OTG_DOEPCTL_EPENA);
             break;
-        case PKTSTS_OUT_CMPLT: /* OUT stage has completed*/
+        case PKTSTS_OUT_CMPLT: /* OUT stage has completed 3 */
             //Re-enable the transmission on the endpoint
             SET_BIT(OUT_ENDPOINT(endpoint_number)->DOEPCTL, USB_OTG_DOEPCTL_CNAK | USB_OTG_DOEPCTL_EPENA);
             break;
     }
 }
-
 static void gintsts_handler()
 {
+
     volatile uint32_t gintsts = USB_OTG_FS_GLOBAL->GINTSTS;
     /* 
         Although we will set NACK bit for all OUT endpoints in usb reset handler, it still can receive SETUP packets.
@@ -458,44 +522,54 @@ static void gintsts_handler()
         SETUP packet cannot be NACK, so it doesn't matter if you set the endpoint zero to not receive any data, 
         it will still receive SETUP packets
     */
-    //printf("%x\n",gintsts);
+    
     if(gintsts & USB_OTG_GINTSTS_USBRST)
     {
         usbrst_handler();
         //Clear the interrupt
         SET_BIT(USB_OTG_FS_GLOBAL->GINTSTS, USB_OTG_GINTSTS_USBRST);
     }
-    else if(gintsts & USB_OTG_GINTSTS_ENUMDNE)
+    if(gintsts & USB_OTG_GINTSTS_ENUMDNE)
     {
         enum_done_handler();
         //Clear the interrupt
         SET_BIT(USB_OTG_FS_GLOBAL->GINTSTS, USB_OTG_GINTSTS_ENUMDNE);
     }
 
-    else if(gintsts & USB_OTG_GINTSTS_RXFLVL)
+    if(gintsts & USB_OTG_GINTSTS_RXFLVL)
     {
         rxflvl_handler();
         //Clear the interrupt
         SET_BIT(USB_OTG_FS_GLOBAL->GINTSTS, USB_OTG_GINTSTS_RXFLVL);
     }
-    else if(gintsts & USB_OTG_GINTSTS_IEPINT)
+    if(gintsts & USB_OTG_GINTSTS_IEPINT)
     {
         iepint_handler();
         //Clear the interrupt
         SET_BIT(USB_OTG_FS_GLOBAL->GINTSTS, USB_OTG_GINTSTS_IEPINT);
     }
-    else if(gintsts & USB_OTG_GINTSTS_OEPINT)
+    if(gintsts & USB_OTG_GINTSTS_OEPINT)
     {
         oepint_handler();
         //Clear the interrupt
         SET_BIT(USB_OTG_FS_GLOBAL->GINTSTS, USB_OTG_GINTSTS_OEPINT);
     }
-    else if(gintsts & USB_OTG_GINTSTS_SRQINT)
+    if(gintsts & USB_OTG_GINTSTS_SRQINT)
     {
         //Clear the interrupt
         SET_BIT(USB_OTG_FS_GLOBAL->GINTSTS, USB_OTG_GINTSTS_SRQINT);
     }
-    
+    if(gintsts & USB_OTG_GINTSTS_SOF)
+    {
+        //Clear the interrupt 
+        SET_BIT(USB_OTG_FS_GLOBAL->GINTSTS, USB_OTG_GINTSTS_SOF);
+    }
+    if(gintsts & USB_OTG_GINTSTS_USBSUSP)
+    {
+        usb_device.device_state = USB_DEVICE_STATE_SUSPENDED;
+        //Clear the interrupt 
+        SET_BIT(USB_OTG_FS_GLOBAL->GINTSTS, USB_OTG_GINTSTS_USBSUSP);
+    }
     usb_events.on_usb_polled();
 }
 
@@ -509,6 +583,7 @@ const UsbDriver usb_driver =
     .flush_rxfifo = &flush_rxfifo,
     .flush_txfifo = &flush_txfifo,
     .configure_in_endpoint = &configure_in_endpoint,
+    .configure_out_endpoint = &configure_out_endpoint,
     .read_packet = &read_packet,
     .write_packet = &write_packet,
     .poll = &gintsts_handler

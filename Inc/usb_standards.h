@@ -108,11 +108,13 @@ typedef struct
  * @{ */
 #define USB_CLASS_PER_INTERFACE 0x00 /**<\brief Class defined on interface level.*/
 #define USB_CLASS_AUDIO 0x01 /**<\brief Audio device class.*/
+#define USB_CLASS_CDC_COMM 0x02 /**<\brief CDC communication class.*/
 #define USB_CLASS_PHYSICAL 0x05 /**<\brief Physical device class.*/
 #define USB_CLASS_STILL_IMAGE 0x06 /**<\brief Still Imaging device class.*/
 #define USB_CLASS_PRINTER 0x07 /**<\brief Printer device class.*/
 #define USB_CLASS_MASS_STORAGE 0x08 /**<\brief Mass Storage device class.*/
 #define USB_CLASS_HUB 0x09 /**<\brief HUB device class.*/
+#define USB_CLASS_CDC_DATA 0x0A /**<\brief CDC data class.*/
 #define USB_CLASS_CSCID 0x0B /**<\brief Smart Card device class.*/
 #define USB_CLASS_CONTENT_SEC 0x0D /**<\brief Content Security device class.*/
 #define USB_CLASS_VIDEO 0x0E /**<\brief Video device class.*/
@@ -189,6 +191,39 @@ typedef struct {
 	uint16_t wMaxPacketSize; /**<\brief Maximum packet size of the endpoint */
 	uint8_t  bInterval; /**<\brief Polling interval of the endpoint (frames). */
 } __attribute__((__packed__)) UsbEndpointDescriptor;
+
+typedef struct {
+	uint8_t  bFunctionLength; 
+	uint8_t  bDescriptorType; 
+	uint8_t  bDescriptorSubtype; 
+	uint16_t bcdCDC; 
+} __attribute__((__packed__)) UsbHeaderFunctionalDescriptor;
+
+typedef struct {
+	uint8_t  bFunctionLength; 
+	uint8_t  bDescriptorType; 
+	uint8_t  bDescriptorSubtype; 
+	uint8_t  bmCapabilities; 
+	uint8_t  bDataInterface; 
+} __attribute__((__packed__)) UsbCallManagementFunctionalDescriptor;
+
+typedef struct {
+	uint8_t  bFunctionLength; 
+	uint8_t  bDescriptorType; 
+	uint8_t  bDescriptorSubtype; 
+	uint8_t  bmCapabilities; 
+} __attribute__((__packed__)) UsbACMFunctionalDescriptor;
+
+typedef struct {
+	uint8_t  bFunctionLength; 
+	uint8_t  bDescriptorType; 
+	uint8_t  bDescriptorSubtype; 
+	uint8_t  bMasterInterface; 
+	uint8_t  bSlaveInterface0; 
+} __attribute__((__packed__)) UsbUnionFunctionalDescriptor;
+
+
+
 
 /** \anchor USB_ENDPOINT_BMATTRIBUTES_TYPE
  * @{ */

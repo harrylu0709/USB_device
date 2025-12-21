@@ -53,7 +53,8 @@ void dwt_delay_ms(uint32_t ms)
 
 int main(void)
 {
-	//dwt_init();
+    unsigned char msg_str[] = "hello world\n";
+	dwt_init();
 	log_info("Program entry point");
 
 	usb_device.ptr_out_buffer = rx_buffer;
@@ -62,6 +63,19 @@ int main(void)
     /* Loop forever */
 	for(;;)
 	{
+#if USB_INT == 0
 		usbd_poll();
+#endif
+        if(usb_device.device_state == USB_DEVICE_STATE_CONFIGURED)
+        {
+            dwt_delay_ms(2000);
+            cdc_transmit(msg_str, sizeof(msg_str));
+            //write_mouse_report();
+            //SET_BIT(USB_OTG_FS_DEVICE->DIEPEMPMSK, 1 << (0x83 & 0xf));
+        }  
 	}
+}
+void OTG_FS_IRQHandler(void)
+{
+  usbd_poll();
 }
