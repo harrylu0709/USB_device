@@ -1,0 +1,42 @@
+1. Every single IN endpoint has its own FIFO buffer, but OUT endpoint share the same RX FIFO
+
+2.1 In RM, this metadata is called status information
+2.2 status information will be received before actual data
+2.3 status information is only in RX instead of TX
+
+
+3.1 When a tranfer is completed on an OUT or IN endpoint, the USB core disables the endpoint.
+3.2 Which means the transmissions on the endpoint will be disabled and consequently the endpoint won't be received any data.
+3.3 So we need to re-enable the endpoint after every single transfer.
+
+
+4.1 Activate endpoint: this endpoint is functional in the current configuration, it doesn't start transmission.
+4.2 Enable endpoint: start sending or receiving data.
+
+5. OUT endpoint 0 cannot be deconfigured because it must always be active and enabled, so it's always ready to receive data from the host.
+
+6. Interface is just a group of single/multiple endpoints.
+(1) Group multiple endpoints that are related to one functional unit.
+(2) If you want to design a camera with a microphone. You can set the? device class to class per interface and then you configure the class of the first interface to be an audio device and set the class of the second interface to be a video device.
+
+7.1 In case the last piece of data has exactly the same size as the maximum packet size by the end of the data IN stage, we need to switch to this data IN zero stage.
+7.2 By this, we tell the USB device that we still need to send one data packet with no data inside it.
+7.3 By this empty data packet, the host will know that data stage is done.
+
+8.1 We need to switch the stage of the control tranfer temporarily to a different sub stage and wait until the data is read or fetched by the host.
+8.2 And only after this we can continue running in the normal IN DATA stage and sending the rest of the data
+
+
+9.USB protocl knows that a transfer is done
+(1) Receiving a packet that is smaller than the maximum packet size for a specific endpoint.
+(2) The endpoint sent or received a zero length payload data packet.
+
+10. As soon as the host receives the first eight bytes( the maximum packet size of the endpoint zero), after this it sends a reset signal immediately.
+
+11.1 Host send this set idle request, it is telling a specific interface to start responding only to interrupt events. (before sending the get report descriptor request)
+11.2 SET_IDLE request is a class specific request.
+
+12. Reference manual mentioned that after all required endpoints are configured; the application must program the core to send a status IN packet. In other simple words, we need to send an empty data packet to the host.
+
+13.1 In Linux, we didn't see any transaction with a recipient of type endpoint. Instead, we saw the transaction with the whole device / interface.
+13.2 In WinOS, HID descriptor should come before the endpoint descriptor because HID descriptor is related to the interface. Or let's say we have one per interface, so it's more generalized than the endpoint.

@@ -51,6 +51,7 @@ void usbd_configure()
         configuration_descriptor_combination.usb_cdc_in_endpoint_descriptor.wMaxPacketSize
     );
 
+    /* Based on RM, application must send a STATUS-IN packet after configuration */
     usb_driver.write_packet(
         (configuration_descriptor_combination.usb_cdc_in_endpoint_descriptor.bEndpointAddress & 0x0F),
         NULL,
@@ -69,6 +70,7 @@ void usbd_configure()
         configuration_descriptor_combination.usb_cdc_cmd_endpoint_descriptor.wMaxPacketSize
     );
 
+    /* Based on RM, application must send a STATUS-IN packet after configuration */
     usb_driver.write_packet(
         (configuration_descriptor_combination.usb_cdc_cmd_endpoint_descriptor.bEndpointAddress & 0x0F),
         NULL,
@@ -289,6 +291,12 @@ void cdc_transmit(uint8_t* Buf, uint16_t Len)
 	if(cdc_connect_flag >= CDC_CONNECT_THRESHOLD)	
 		usb_driver.write_packet((CDC_IN_EP & 0x0F), Buf, Len);
 }
+
+/*  
+We need this event to check if there is still any data inside the IN DATA buffer. 
+If yes, then we will use this event handler to switch back to the IN DATA stage 
+to write the next piece of data as a packet to the endpoint zero.
+*/
 static void in_transfer_completed_hander(uint8_t endpoint_number)
 {
     if(usbd_handle->in_data_size)
